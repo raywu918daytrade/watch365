@@ -11,4 +11,4 @@ resources:
   - cronjob.yaml
 images:
   - name: localhost/watch365-data
-    newTag: latest
+    newTag: 08abfa6
