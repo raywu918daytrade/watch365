@@ -48,5 +48,32 @@ id = "eb06f58ae4a845ca82c636f11b92ee40"
 [define]
 "import.meta.url" = "'file:///src/worker.js'"
 
-# secrets (wrangler secret put … --config worker/wrangler.web.toml): FORMULA_TOKEN_SECRET (set, test value);
-# for LINE / the 13:01 job / AI at cut-over: LINE_CHANNEL_SECRET, LINE_CHANNEL_ACCESS_TOKEN, ADMIN_TOKEN, AI key.
+# Secrets of the test Worker: only FORMULA_TOKEN_SECRET (a test value). No LINE, ADMIN_TOKEN or AI key there, so LINE
+# linking, the 13:01 job and the AI indicator builder are off on the test address.
+
+# ---- CUT-OVER (docs/cloudflare-cutover.md step 2; only with Ray's OK): npm run cutover:deploy ----
+# Deploys this same site + API as the EXISTING production Worker "watch365-api": its KV, secrets, workers.dev address
+# and the LINE webhook URL stay as they are; the Worker additionally starts serving the site. Rollback: npm run worker:deploy
+# (API only, wrangler.toml) or `npx wrangler rollback --name watch365-api`.
+[env.production]
+name = "watch365-api"
+workers_dev = true
+
+[env.production.vars]
+SITE_URL = "https://watch365.just1stock.com"
+PUBLIC_SITE_URL = "https://watch365.just1stock.com"
+ALLOWED_ORIGINS = "https://watch365.just1stock.com,https://raywu918daytrade.github.io"
+DATA_BASE_URL = "https://huggingface.co/datasets/raywu918daytrade/daytrade/resolve/main/db/watch365/web"
+
+[[env.production.kv_namespaces]]
+binding = "W365"
+id = "155bea938dcf42c48c2f6068490e6893"
+
+[env.production.define]
+"import.meta.url" = "'file:///src/worker.js'"
+
+# Step 3 (move watch365.just1stock.com from GitHub Pages to this Worker) is done in the Cloudflare dashboard, or by
+# uncommenting this once the old DNS record is gone:
+# [[env.production.routes]]
+# pattern = "watch365.just1stock.com"
+# custom_domain = true

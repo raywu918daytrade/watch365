@@ -1,6 +1,16 @@
 # 幫你盯盤 MVP
 
-台股第一階段的本機盯盤服務。唯一正式資料來源是 Hugging Face Dataset，沒有其他資料來源或 fallback。
+台股條件監控：使用者在瀏覽器設定日 K 條件，條件成立時每個交易日 13:01 用 LINE 通知。唯一正式資料來源是 Hugging Face Dataset，沒有其他資料來源或 fallback。
+
+## 現在的架構（2026-11）
+
+- 網站是靜態檔（`public/`），篩選與回測在使用者的瀏覽器裡算（`web/`）。正式站在 GitHub Pages（`watch365.just1stock.com`），搬到 Cloudflare 的版本在測試網址並行中。
+- API、LINE webhook 是 Cloudflare Worker（`worker/`），資料存在 KV。
+- 每日資料檔由 k3s 的 CronJob 在盤後下載完成後產生，寫到 HF `db/watch365/web/`（`jobs/publish-data.mjs`、`deploy/k3s/`）。
+- 13:01 的檢查與 LINE 推播是 GitHub Actions（`jobs/daily-close.mjs`）。
+- 部署、金鑰位置、本機開發：[`DEPLOY.md`](DEPLOY.md)。切換到 Cloudflare 的步驟：[`docs/cloudflare-cutover.md`](docs/cloudflare-cutover.md)。
+
+Railway 與 TiDB 已經停用。以下各節說明條件引擎與監控規則；其中提到的 `npm start`、`http://localhost:3650`、`data/*.json`、`src/server.js` 是搬離 Railway 前的單機伺服器，現在只在本機開發與測試時使用，正式環境的對應是上面的 Worker 與 KV。
 
 ## 介面
 
@@ -22,11 +32,11 @@
 
 ## 資料保存與備份
 
-正式環境自 2026-10-20 起設 `STORAGE=files`：TiDB 免費額度用完後，資料改存 Railway Volume（掛在 `/app/data`，500 MB）上的 JSON 檔，`DB_*` 設定保留，拿掉 `STORAGE` 就切回資料庫。`src/backup.js` 每天 14:30（台北）後把 `data/*.json`、`*.jsonl` 備份到私人 HF dataset `HF_BACKUP_REPO`（`backups/latest/` 與 `backups/YYYY-MM-DD/`，事件紀錄只放 latest），token 用 `HF_BACKUP_TOKEN`（沒有就用 `HF_TOKEN`，需要寫入權限）；repo 不存在會建立成私人，公開的 repo 會拒絕備份（資料含 LINE userId）。
+正式環境的資料（監控設定、LINE 綁定、公式庫）在 Cloudflare KV `W365`，由 Worker 讀寫。以下是舊單機伺服器的做法（Railway 與 TiDB 已停用，僅供本機參考）：2026-10-20 起設 `STORAGE=files`，資料存在 `data/` 的 JSON 檔，`DB_*` 設定保留，拿掉 `STORAGE` 就切回資料庫。`src/backup.js` 每天 14:30（台北）後把 `data/*.json`、`*.jsonl` 備份到私人 HF dataset `HF_BACKUP_REPO`（`backups/latest/` 與 `backups/YYYY-MM-DD/`，事件紀錄只放 latest），token 用 `HF_BACKUP_TOKEN`（沒有就用 `HF_TOKEN`，需要寫入權限）；repo 不存在會建立成私人，公開的 repo 會拒絕備份（資料含 LINE userId）。
 
 ## HF-only 資料流
 
-- 使用 `HF_REPO_ID` 與 `HF_TOKEN`，設定值不會出現在 API、log 或 capability report。
+- 資料集 `raywu918daytrade/daytrade` 是公開的，讀取不需要權杖；`HF_REPO_ID`、`HF_TOKEN` 都是選填（有權杖但被 HF 拒絕時，會自動改成不帶權杖讀）。設定值不會出現在 API、log 或 capability report。
 - 系統監控範圍的產品權威定義是 HF 最新 `db/tickers/tick_universe.parquet` 中的全部合法股票；不另以 `daytrade_ok`、`verify_date` 或其他欄位篩選。檔案版本時間僅作名單更新日期，不代表交易資料日期。
 - D1：`db/d1/YYYY_MM.parquet`。
 - 當日盤中：依 Asia/Taipei 選擇 `db/m1_live/YYYY-MM-DD.parquet`。

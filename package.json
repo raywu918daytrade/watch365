@@ -19,7 +19,8 @@
     "build:site": "node scripts/build-site.mjs",
     "web:dev": "wrangler dev --config worker/wrangler.web.toml",
     "web:deploy": "wrangler deploy --config worker/wrangler.web.toml",
-    "publish:data": "node jobs/publish-data.mjs"
+    "publish:data": "node jobs/publish-data.mjs",
+    "cutover:deploy": "wrangler deploy --config worker/wrangler.web.toml --env production"
   },
   "engines": {
     "node": ">=20"

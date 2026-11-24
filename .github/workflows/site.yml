@@ -1,7 +1,9 @@
 name: Site (GitHub Pages)
 # Builds the static site: browser engine bundle (scripts/build-web.mjs) + market data files (scripts/build-data.mjs),
-# then publishes public/ to GitHub Pages. Runs on every push to main and, for fresh data, from cron-job.org on weekdays
-# after the D1 update (workflow_dispatch; GitHub's own schedule is not used, it is late and stops after 60 idle days).
+# then publishes public/ to GitHub Pages. Runs on every push to main and, for fresh data, on weekdays at 18:30 and
+# 08:20 from the k3s CronJobs triggers/watch365-site(-retry) (workflow_dispatch; GitHub's own schedule is not used).
+# To be retired after the move to Cloudflare (docs/cloudflare-cutover.md): the data files then come from HF
+# db/watch365/web/ (k3s job, deploy/k3s/) and the site from the Worker (worker/wrangler.web.toml).
 on:
   push:
     branches: [main]

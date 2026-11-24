@@ -1,6 +1,6 @@
 name: Daily close check (13:00)
-# 13:00 Taipei check of every D1 monitor + LINE push (jobs/daily-close.mjs). Started by cron-job.org on weekdays at
-# 13:01 (scripts/setup-cronjob.mjs); never by GitHub's own schedule.
+# 13:00 Taipei check of every D1 monitor + LINE push (jobs/daily-close.mjs). Started on weekdays at 13:01 by the k3s
+# CronJob triggers/watch365-daily-close (workflow_dispatch; was cron-job.org); never by GitHub's own schedule.
 on:
   workflow_dispatch:
     inputs:
@@ -21,6 +21,9 @@ jobs:
       TZ: Asia/Taipei
       W365_API: ${{ vars.W365_API }}
       SITE_URL: https://watch365.just1stock.com
+      # Daily data files. Empty (variable not set) = the site's own /data/. Set the repository variable W365_DATA_URL to
+      # https://huggingface.co/datasets/raywu918daytrade/daytrade/resolve/main/db/watch365/web to read the k3s job's files.
+      DATA_BASE_URL: ${{ vars.W365_DATA_URL }}
       ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
       HF_REPO_ID: raywu918daytrade/daytrade
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
