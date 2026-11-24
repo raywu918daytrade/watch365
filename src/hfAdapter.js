@@ -5,6 +5,7 @@ import { compressors } from 'hyparquet-compressors';
 import { normalizeTwSymbol, roundPrice, toTaipeiTradingDate } from './marketBar.js';
 
 export const DEFAULT_CACHE_ROOT = new URL('../cache/hf/', import.meta.url).pathname;
+export const DEFAULT_REPO_ID = 'raywu918daytrade/daytrade';
 export const DEFAULT_ENV_PATHS = [
   new URL('../.env', import.meta.url).pathname,
   '/Users/wumingrui/Library/CloudStorage/Dropbox/vwap/backend/.env'
@@ -33,11 +34,22 @@ export async function loadHfConfig(paths = DEFAULT_ENV_PATHS) {
       if (error.code !== 'ENOENT') throw hfError('HF_CONFIG_READ_FAILED');
     }
   }
-  const repoId = process.env.HF_REPO_ID || values.get('HF_REPO_ID');
-  const token = process.env.HF_TOKEN || values.get('HF_TOKEN');
-  if (!repoId || !token) throw hfError('HF_CONFIG_UNAVAILABLE');
+  // The dataset is public: a token is optional (only raises the rate limit), and reads work without one.
+  const repoId = process.env.HF_REPO_ID || values.get('HF_REPO_ID') || DEFAULT_REPO_ID;
+  const token = process.env.HF_TOKEN || values.get('HF_TOKEN') || null;
   return { repoId, token };
 }
+
+// GET on Hugging Face with the token when there is one. A token HF rejects (revoked, wrong account) must not break
+// reads of a public dataset, so a 401 / 403 is retried once without it.
+export async function hfFetch(url, { token = null } = {}, init = {}, fetchImpl = fetch) {
+  if (!token) return fetchImpl(url, init);
+  const response = await fetchImpl(url, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` } });
+  if (response.status !== 401 && response.status !== 403) return response;
+  if (!warnedToken) { warnedToken = true; console.warn(`hf: token rejected (HTTP ${response.status}), reading without it`); }
+  return fetchImpl(url, init);
+}
+let warnedToken = false;
 
 const DOWNLOAD_TIMEOUT_MS = Number(process.env.HF_DOWNLOAD_TIMEOUT_MS || 180_000);
 
@@ -63,9 +75,9 @@ export async function downloadHfAsset(assetPath, {
   try {
     const encodedRepo = credentials.repoId.split('/').map(encodeURIComponent).join('/');
     // A stalled HF download must fail instead of holding the history queue forever.
-    response = await fetchImpl(`https://huggingface.co/datasets/${encodedRepo}/resolve/${encodeURIComponent(revision)}/${assetPath}`, {
-      headers: { Authorization: `Bearer ${credentials.token}` }, redirect: 'follow', signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)
-    });
+    response = await hfFetch(`https://huggingface.co/datasets/${encodedRepo}/resolve/${encodeURIComponent(revision)}/${assetPath}`, credentials, {
+      redirect: 'follow', signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)
+    }, fetchImpl);
   } catch (error) {
     throw hfError(error?.name === 'TimeoutError' ? 'HF_DOWNLOAD_TIMEOUT' : 'HF_DOWNLOAD_FAILED');
   }
@@ -165,9 +177,7 @@ export async function readHfAssetVersion(assetPath, { config, fetchImpl = fetch 
   const encodedDirectory = encodeURIComponent(directory);
   let response;
   try {
-    response = await fetchImpl(`https://huggingface.co/api/datasets/${encodedRepo}/tree/main/${encodedDirectory}?expand=true&limit=50`, {
-      headers: { Authorization: `Bearer ${credentials.token}` }
-    });
+    response = await hfFetch(`https://huggingface.co/api/datasets/${encodedRepo}/tree/main/${encodedDirectory}?expand=true&limit=50`, credentials, {}, fetchImpl);
   } catch {
     throw hfError('HF_UNIVERSE_SOURCE_FAILED');
   }

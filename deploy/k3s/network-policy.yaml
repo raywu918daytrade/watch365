@@ -1,0 +1,28 @@
+# watch365-data pods: nothing may connect to them; they may only resolve names and talk HTTPS (Hugging Face).
+# Port 80 is not allowed, so the OCI metadata service (169.254.169.254:80) is unreachable.
+# Scoped to these pods only: the namespace also holds filter-web, which has its own policy.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: watch365-data
+  namespace: web
+spec:
+  endpointSelector:
+    matchLabels:
+      app: watch365-data
+  ingress:
+    - {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+    - toEntities:
+        - world
+      toPorts:
+        - ports:
+            - {port: "443", protocol: TCP}

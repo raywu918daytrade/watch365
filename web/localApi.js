@@ -8,8 +8,11 @@ import { dailyCapable } from '../src/dailyIndex.js';
 import { resolveWatchlistInput } from '../src/watchlist.js';
 import { calculateUniverseCoverage } from '../src/universeCoverage.js';
 import { parseWatchlist } from '../src/rules.js';
+import { dataBaseUrl, dataFile } from './dataSource.js';
 
 const API_BASE = (globalThis.WATCH365_API || '').replace(/\/$/, '');
+// Market data files: WATCH365_DATA (public/config.js), default this site's /data/ (web/dataSource.js).
+const DATA_BASE = dataBaseUrl(globalThis.WATCH365_DATA, import.meta.url);
 const MAX_INDEX_FILTERS = 3;
 const VISITOR_KEY = 'watch365_visitor';
 
@@ -34,7 +37,9 @@ export async function remote(url, body, { method } = {}) {
 let worker = null, nextId = 1; const pending = new Map();
 function engine(message) {
   if (!worker) {
-    worker = new Worker(new URL('./engine-worker.js', import.meta.url), { type:'module' });
+    const script = new URL('./engine-worker.js', import.meta.url);
+    if (globalThis.WATCH365_DATA) script.hash = encodeURIComponent(DATA_BASE);
+    worker = new Worker(script, { type:'module' });
     worker.onmessage = ({ data }) => { const done = pending.get(data.id); if (!done) return; pending.delete(data.id); if (data.error) done.reject(Object.assign(new Error(data.error), { code:data.error })); else done.resolve(data.result); };
   }
   const id = nextId++;
@@ -44,7 +49,7 @@ function engine(message) {
 // ---- static data ----
 let universePromise = null;
 function universeData() {
-  universePromise ??= fetch(new URL('../data/universe.json', import.meta.url), { cache:'no-cache' }).then((response) => { if (!response.ok) throw Object.assign(new Error('HF_UNIVERSE_SOURCE_FAILED'), { code:'HF_UNIVERSE_SOURCE_FAILED' }); return response.json(); }).catch((error) => { universePromise = null; throw error; });
+  universePromise ??= dataFile(DATA_BASE, 'universe.json').then((response) => response.json()).catch(() => { universePromise = null; throw Object.assign(new Error('HF_UNIVERSE_SOURCE_FAILED'), { code:'HF_UNIVERSE_SOURCE_FAILED' }); });
   return universePromise;
 }
 async function masterMap() { const data = await universeData(); return new Map(Object.entries(data.master).map(([symbol, [name, market]]) => [symbol, { symbol, name, market, supported:true }])); }

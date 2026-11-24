@@ -9,7 +9,7 @@
 // until HISTORY_DAYS trading days are covered.
 import { asyncBufferFromFile, parquetMetadataAsync, parquetRead, parquetReadObjects } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
-import { downloadHfAsset, loadHfConfig } from './hfAdapter.js';
+import { downloadHfAsset, hfFetch, loadHfConfig } from './hfAdapter.js';
 import { evaluateFormulaSeries } from './formulaEngine.js';
 import { wilderRsi } from './indicatorEngine.js';
 import { roundPrice } from './marketBar.js';
@@ -32,7 +32,7 @@ async function listHfTree(directory, pattern, { config, fetchImpl = fetch } = {}
   const files = [];
   for (let page = 0; next && page < 20; page++) {
     let response;
-    try { response = await fetchImpl(next, { headers: { Authorization: `Bearer ${credentials.token}` } }); }
+    try { response = await hfFetch(next, credentials, {}, fetchImpl); }
     catch { throw historyError('HISTORY_SOURCE_FAILED', 503); }
     if (response.status === 401 || response.status === 403) throw historyError('HF_UNAUTHORIZED', 503);
     if (response.status === 404) return [];

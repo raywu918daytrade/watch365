@@ -4,7 +4,8 @@
 // the Cloudflare Worker (worker/index.js /admin/*); market data: the site's daily.json.gz (daily history up to the
 // last D1 update) plus today's HF m1_live file for today's bar.
 //
-// Env: W365_API (Worker URL), ADMIN_TOKEN, SITE_URL, HF_REPO_ID, HF_TOKEN, LINE_CHANNEL_SECRET, LINE_CHANNEL_ACCESS_TOKEN.
+// Env: W365_API (Worker URL), ADMIN_TOKEN, SITE_URL, DATA_BASE_URL (optional), HF_REPO_ID, HF_TOKEN (optional, the dataset
+// is public), LINE_CHANNEL_SECRET, LINE_CHANNEL_ACCESS_TOKEN.
 // FORCE=1 runs outside 13:00-13:30 / on a day already done (testing). DRY_RUN=1 writes nothing and sends nothing.
 import { gunzipSync } from 'node:zlib';
 import { JsonStore, appendLog } from '../src/storage.js';
@@ -17,6 +18,9 @@ import { seriesFromDailyJson } from '../web/dailyData.js';
 
 const API = String(process.env.W365_API || '').replace(/\/$/, '');
 const SITE = String(process.env.SITE_URL || 'https://watch365.just1stock.com').replace(/\/$/, '');
+// Daily history files (daily.json.gz, universe.json): DATA_BASE_URL, default the site's own copy. To read the files
+// the k3s job publishes instead: https://huggingface.co/datasets/raywu918daytrade/daytrade/resolve/main/db/watch365/web
+const DATA = String(process.env.DATA_BASE_URL || `${SITE}/data`).replace(/\/+$/, '');
 const FORCE = process.env.FORCE === '1', DRY = process.env.DRY_RUN === '1';
 if (!API || !process.env.ADMIN_TOKEN) throw new Error('W365_API and ADMIN_TOKEN are required');
 
@@ -44,9 +48,9 @@ const due = stores.filter((store) => { const state = store.getState(); return st
 console.log(`${owners.length} monitors, ${due.length} D1 monitors due for ${today}`);
 if (!due.length) process.exit(0);
 
-// Daily history (site file) and today's minute bars.
-const fetchJson = async (path, gz = false) => { const response = await fetch(`${SITE}${path}`, { cache:'no-store' }); if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`); const buffer = Buffer.from(await response.arrayBuffer()); return JSON.parse((gz ? gunzipSync(buffer) : buffer).toString('utf8')); };
-const [dailyJson, universeJson] = await Promise.all([fetchJson('/data/daily.json.gz', true), fetchJson('/data/universe.json')]);
+// Daily history (data files) and today's minute bars.
+const fetchJson = async (name, gz = false) => { const response = await fetch(`${DATA}/${name}`, { cache:'no-store' }); if (!response.ok) throw new Error(`${DATA}/${name}: HTTP ${response.status}`); const buffer = Buffer.from(await response.arrayBuffer()); return JSON.parse((gz ? gunzipSync(buffer) : buffer).toString('utf8')); };
+const [dailyJson, universeJson] = await Promise.all([fetchJson('daily.json.gz', true), fetchJson('universe.json')]);
 const series = seriesFromDailyJson(dailyJson);
 const universe = universeJson.universe.items.flatMap((item) => { const meta = universeJson.master[item.symbol]; return meta && ['TWSE', 'TPEx'].includes(meta[1]) ? [{ symbol:item.symbol, name:meta[0] || item.name || item.symbol, market:meta[1] }] : []; });
 const symbols = new Set([...universe.map((item) => item.symbol), ...due.flatMap((store) => store.getState().settings.watchlist.map((item) => item.symbol))]);

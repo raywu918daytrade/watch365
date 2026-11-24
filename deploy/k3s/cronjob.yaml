@@ -1,0 +1,129 @@
+# watch365 site data (jobs/publish-data.mjs). One run = at most one HF commit to db/watch365/web/
+# (daily.json.gz, universe.json, latest.json); nothing is committed when the data did not change.
+#
+# evening 17:10: the post-market download (market-data/postmarket-daily, 15:00 / 17:00 / 19:00) has today's daily bars
+#   complete around 17:05 and the filter system writes tonight's stock list around 17:20. The job waits for both
+#   (post-market up to 185 min = 20:15, then the stock list up to 20 min); past that it builds from what HF has and
+#   logs a line starting with WARNING.
+# morning 07:45: no waiting; picks up a stock list the filter system changed at 07:25.
+#
+# Run by hand: bash deploy/k3s/build.sh now   (or: kubectl -n web create job --from=cronjob/watch365-data-evening w365-$(date +%m%d%H%M))
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: watch365-data-evening
+  namespace: web
+  labels: {app: watch365-data}
+spec:
+  schedule: "10 17 * * 1-5"
+  timeZone: Asia/Taipei
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 13500
+      ttlSecondsAfterFinished: 259200
+      template:
+        metadata:
+          labels: {app: watch365-data}
+        spec:
+          restartPolicy: Never
+          priorityClassName: batch
+          nodeSelector:
+            kubernetes.io/arch: arm64
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: data
+              image: localhost/watch365-data:latest   # build.sh; the git sha is pinned in kustomization.yaml
+              imagePullPolicy: IfNotPresent
+              envFrom:
+                - configMapRef: {name: watch365-data-config}
+              env:
+                - {name: W365_WAIT_MINUTES, value: "185"}
+                - name: HF_TOKEN
+                  valueFrom: {secretKeyRef: {name: watch365-hf, key: HF_TOKEN}}
+              resources:
+                requests: {cpu: 100m, memory: 256Mi}
+                limits: {cpu: "1", memory: 1Gi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: ["ALL"]}
+              volumeMounts:
+                - {name: cache, mountPath: /app/cache}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: cache
+              emptyDir: {sizeLimit: 512Mi}
+            - name: tmp
+              emptyDir: {sizeLimit: 64Mi}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: watch365-data-morning
+  namespace: web
+  labels: {app: watch365-data}
+spec:
+  schedule: "45 7 * * 1-5"
+  timeZone: Asia/Taipei
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 900
+      ttlSecondsAfterFinished: 259200
+      template:
+        metadata:
+          labels: {app: watch365-data}
+        spec:
+          restartPolicy: Never
+          priorityClassName: batch
+          nodeSelector:
+            kubernetes.io/arch: arm64
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: data
+              image: localhost/watch365-data:latest   # build.sh; the git sha is pinned in kustomization.yaml
+              imagePullPolicy: IfNotPresent
+              envFrom:
+                - configMapRef: {name: watch365-data-config}
+              env:
+                - {name: W365_WAIT_MINUTES, value: "0"}
+                - name: HF_TOKEN
+                  valueFrom: {secretKeyRef: {name: watch365-hf, key: HF_TOKEN}}
+              resources:
+                requests: {cpu: 100m, memory: 256Mi}
+                limits: {cpu: "1", memory: 1Gi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: ["ALL"]}
+              volumeMounts:
+                - {name: cache, mountPath: /app/cache}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: cache
+              emptyDir: {sizeLimit: 512Mi}
+            - name: tmp
+              emptyDir: {sizeLimit: 64Mi}

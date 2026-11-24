@@ -1,0 +1,14 @@
+# watch365 data job (README.md):
+#   kubectl --kubeconfig ~/.kube/k3s-oracle.yaml apply -k deploy/k3s
+# Prerequisites not in here: namespace web (exists, filter-web), PriorityClass batch (oracle.k8s cluster/manifests),
+# Secret web/watch365-hf (secrets.sh), image imported on k3s-arm (build.sh build).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: web
+resources:
+  - config.yaml
+  - network-policy.yaml
+  - cronjob.yaml
+images:
+  - name: localhost/watch365-data
+    newTag: latest

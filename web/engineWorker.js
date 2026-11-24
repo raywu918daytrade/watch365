@@ -3,6 +3,7 @@
 import { DailyIndex } from '../src/dailyIndex.js';
 import { findExample } from '../src/conditionExample.js';
 import { seriesFromDailyJson } from './dailyData.js';
+import { dataBaseUrl, dataFile } from './dataSource.js';
 
 const index = new DailyIndex();
 const daily = { series:null, finalize() { return this.series; } };   // findExample calls daily.finalize()
@@ -11,9 +12,9 @@ const examples = new Map();
 
 const ready = (async () => {
   try {
-    const response = await fetch(new URL('../data/daily.json.gz', self.location.href), { cache:'no-cache' });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    // GitHub Pages serves .gz as application/gzip without Content-Encoding, so it is decompressed here.
+    // The page passes the data base URL in this worker's URL fragment (web/localApi.js); none = this site's /data/.
+    const response = await dataFile(dataBaseUrl(decodeURIComponent(self.location.hash.slice(1)), self.location.href), 'daily.json.gz');
+    // GitHub Pages and Hugging Face both serve .gz without Content-Encoding, so it is decompressed here.
     const text = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).text();
     const data = JSON.parse(text);
     progress = '建立索引';

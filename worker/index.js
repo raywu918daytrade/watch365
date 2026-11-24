@@ -287,17 +287,21 @@ async function lineRoutes(request, ctx, method, path) {
 }
 
 // ---- browser notifications (dashboard) ----
-async function universe(env) {
-  const response = await fetch(`${env.SITE_URL || 'https://watch365.just1stock.com'}/data/universe.json`, { cf:{ cacheTtl:600 } });
+// universe.json of the data files (jobs/webData.mjs): DATA_BASE_URL, default the site's own /data/ (GitHub Pages).
+// When this Worker also serves the site it must be the HF folder (a Worker cannot fetch its own hostname).
+async function universeJson(env) {
+  const base = String(env.DATA_BASE_URL || `${env.SITE_URL || 'https://watch365.just1stock.com'}/data`).replace(/\/+$/, '');
+  const response = await fetch(`${base}/universe.json`, { cf:{ cacheTtl:600 } });
   if (!response.ok) throw fail('HF_UNIVERSE_SOURCE_FAILED', 503);
-  const data = await response.json();
+  return response.json();
+}
+async function universe(env) {
+  const data = await universeJson(env);
   return { ...data.universe, sourceRevision:data.universe.sourceRevision };
 }
-// The site's universe.json (scripts/build-data.mjs) as a monitor watchlist: TWSE / TPEx stocks with names.
+// universe.json as a monitor watchlist: TWSE / TPEx stocks with names.
 async function universeWatchlist(env) {
-  const response = await fetch(`${env.SITE_URL || 'https://watch365.just1stock.com'}/data/universe.json`, { cf:{ cacheTtl:600 } });
-  if (!response.ok) throw fail('HF_UNIVERSE_SOURCE_FAILED', 503);
-  const data = await response.json();
+  const data = await universeJson(env);
   return data.universe.items.flatMap((item) => { const meta = data.master[item.symbol]; return meta && ['TWSE', 'TPEx'].includes(meta[1]) ? [{ symbol:item.symbol, name:meta[0] || item.name || item.symbol, market:meta[1] }] : []; });
 }
 async function notifications(request, ctx, id, action) {

@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: watch365-data-config
+  namespace: web
+data:
+  HF_REPO_ID: raywu918daytrade/daytrade
+  W365_DATA_PREFIX: db/watch365/web
+  W365_POSTMARKET_MANIFEST: manifest/postmarket/live/latest.json
+  W365_POLL_SECONDS: "120"
+  W365_WAIT_UNIVERSE_MINUTES: "20"
+  DATA_MONTHS: "20"
