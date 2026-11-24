@@ -134,6 +134,7 @@ function strategyRows(strategy){
   return picked.every(Boolean)?picked:null;
 }
 const strategyCounts=new Map();
+let strategyRetry=0,strategyTimer=null;
 async function drawStrategies(){
   const target=root.querySelector('#strategyPanel');if(!target)return;
   await loadTemplates();if(node()!=='home')return;
@@ -148,9 +149,14 @@ async function drawStrategies(){
       const result=await api('/api/history/index',{purpose:'screen',filters:[],candidates:[],events:false,daily:{filters:rows.map((row)=>indexSpec({spec:row.spec})),candidates:[]}});
       const step=result.status==='ready'&&result.daily?.status==='ready'?result.daily.steps?.at(-1):null;
       if(step)strategyCounts.set(strategy.name,{n:step.latestCount||0,forward:step.forward||null,date:dailyDateText(result.daily)});
+      else if(result.daily?.status==='failed')strategyCounts.set(strategy.name,{error:true});
     }catch{strategyCounts.set(strategy.name,{error:true});}
   }));
   draw();
+  // On a cold visit the daily data is still loading when the first answer comes back: ask again until it is ready
+  // (about a minute at most) instead of leaving the cards on 計算今天符合幾檔….
+  clearTimeout(strategyTimer);
+  if(node()==='home'&&strategyRetry<40&&list.some(({strategy})=>!strategyCounts.has(strategy.name))){strategyRetry+=1;strategyTimer=setTimeout(drawStrategies,1500);}
 }
 // One plain sentence for the whole monitor (UI review 2026-10-20, after TradingView's alert wording), used on the
 // confirm page, the home card and 我的監控 so the same monitor always reads the same.

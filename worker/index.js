@@ -1,5 +1,7 @@
 // watch365 API on Cloudflare Workers (free plan), replacing the stateful half of src/server.js after the move off
-// Railway (2026-11). The static site (GitHub Pages) computes the daily index itself (web/localApi.js) and calls this
+// Railway (2026-11). Deployed two ways from this one file: API only (wrangler.toml, watch365-api, the site on GitHub
+// Pages) or site + API on one origin (wrangler.web.toml, static assets from scripts/build-site.mjs).
+// The static site computes the daily index itself (web/localApi.js) and calls this
 // Worker for what has to be stored or kept secret: each person's monitor, LINE linking + webhook, the AI indicator
 // parser, the formula library and indicator requests. Storage is KV (binding W365). The 13:00 check runs in GitHub
 // Actions (jobs/daily-close.mjs), which reads and writes the same documents through /admin/doc/*.
@@ -63,7 +65,11 @@ function makeContext(env, visitor) {
 
 async function route(request, env, context, url) {
   const method = request.method, path = url.pathname;
-  if (path === '/' || path === '/api/health') return json({ ok:true, service:'watch365-api' });
+  if (path === '/api/health') return json({ ok:true, service:env.ASSETS ? 'watch365-web' : 'watch365-api', site:Boolean(env.ASSETS), time:new Date().toISOString() });
+  // Site + API in one Worker (wrangler.web.toml): files are answered by the static assets before this code runs;
+  // what reaches here outside /api/ and /admin/ is the home page or a path that does not exist.
+  if (env.ASSETS && !path.startsWith('/api/') && !path.startsWith('/admin/')) return site(request, env, url);
+  if (path === '/') return json({ ok:true, service:'watch365-api' });
   if (path.startsWith('/admin/')) return admin(request, env, url);
   if (method === 'POST' && path === '/api/line/webhook') return lineWebhook(request, env, context);
 
@@ -72,6 +78,17 @@ async function route(request, env, context, url) {
   const ctx = await makeContext(env, visitor).load();
   try { return await api(request, ctx, method, path, url); }
   finally { await ctx.formulaBackend?.flush(); }
+}
+
+// html_handling is "none" (URLs stay exactly as on GitHub Pages: /admin.html, the Google verification file), so
+// "/" is mapped to index.html here. A *.workers.dev host is a test address: keep it out of search results.
+async function site(request, env, url) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method Not Allowed', { status:405, headers:{ Allow:'GET, HEAD' } });
+  if (url.pathname !== '/') return new Response('Not Found', { status:404, headers:{ 'Content-Type':'text/plain; charset=utf-8' } });
+  const page = await env.ASSETS.fetch(new Request(new URL('/index.html', url), { method:request.method, headers:request.headers }));
+  const response = new Response(page.body, page);
+  if (url.hostname.endsWith('.workers.dev')) response.headers.set('X-Robots-Tag', 'noindex');
+  return response;
 }
 
 async function api(request, ctx, method, path, url) {

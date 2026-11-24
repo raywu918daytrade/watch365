@@ -1,0 +1,52 @@
+# watch365 site + API + LINE webhook in ONE Cloudflare Worker (free plan), same pattern as fade-web.
+# For now this is the TEST deployment "watch365-web" at https://watch365-web.raywu918daytrade.workers.dev with its
+# own KV namespace: nothing here touches the production Worker "watch365-api" (wrangler.toml) or its KV.
+# Deploy: npm run web:deploy    Cut-over to watch365.just1stock.com and rollback: docs/cloudflare-cutover.md
+name = "watch365-web"
+main = "index.js"
+compatibility_date = "2025-06-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+account_id = "3b43e89a39199fdbf13c0fa4fe4bf93a"   # Ray's Cloudflare account (not a secret), same one as watch365-api
+
+# Site files: scripts/build-site.mjs bundles the browser engine and copies public/ to worker/site/ with a config.js
+# for this deployment (API on the same origin, market data from HF db/watch365/web/).
+[build]
+command = "npm run build:site"     # npm finds package.json from the repo root or from worker/
+
+# Static files are answered straight from the assets (free, not counted as Worker requests); only /api/*, /admin/*,
+# "/" and unknown paths run index.js.
+[assets]
+directory = "./site"
+binding = "ASSETS"
+html_handling = "none"           # same URLs as GitHub Pages (/admin.html, /google….html); index.js maps "/" to index.html
+not_found_handling = "none"
+
+[vars]
+SITE_URL = "https://watch365-web.raywu918daytrade.workers.dev"
+PUBLIC_SITE_URL = "https://watch365-web.raywu918daytrade.workers.dev"
+ALLOWED_ORIGINS = "https://watch365-web.raywu918daytrade.workers.dev"
+# universe.json for the Worker itself (whole-market monitors, notification checks): the HF folder the k3s job writes.
+DATA_BASE_URL = "https://huggingface.co/datasets/raywu918daytrade/daytrade/resolve/main/db/watch365/web"
+
+# TEST namespace (title watch365-api-W365_TEST). Production data lives in 155bea938dcf42c48c2f6068490e6893
+# (wrangler.toml); the cut-over changes this id, see docs/cloudflare-cutover.md.
+[[kv_namespaces]]
+binding = "W365"
+id = "eb06f58ae4a845ca82c636f11b92ee40"
+
+# Same as wrangler.toml (keep the two in step).
+[alias]
+"node:fs/promises" = "./vfs.js"
+"node:fs" = "./vfs.js"
+"node:path" = "../web/shims/empty.js"
+"node:child_process" = "../web/shims/empty.js"
+"node:url" = "../web/shims/empty.js"
+"node:readline" = "../web/shims/empty.js"
+"technicalindicators" = "../node_modules/technicalindicators/dist/index.js"
+
+[define]
+"import.meta.url" = "'file:///src/worker.js'"
+
+# secrets (wrangler secret put … --config worker/wrangler.web.toml): FORMULA_TOKEN_SECRET (set, test value);
+# for LINE / the 13:01 job / AI at cut-over: LINE_CHANNEL_SECRET, LINE_CHANNEL_ACCESS_TOKEN, ADMIN_TOKEN, AI key.

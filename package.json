@@ -15,7 +15,11 @@
     "build:data": "node scripts/build-data.mjs",
     "build": "npm run build:css && npm run build:web && npm run build:data",
     "worker:dev": "wrangler dev --config worker/wrangler.toml",
-    "worker:deploy": "wrangler deploy --config worker/wrangler.toml"
+    "worker:deploy": "wrangler deploy --config worker/wrangler.toml",
+    "build:site": "node scripts/build-site.mjs",
+    "web:dev": "wrangler dev --config worker/wrangler.web.toml",
+    "web:deploy": "wrangler deploy --config worker/wrangler.web.toml",
+    "publish:data": "node jobs/publish-data.mjs"
   },
   "engines": {
     "node": ">=20"

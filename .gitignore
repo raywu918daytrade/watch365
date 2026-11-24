@@ -17,4 +17,5 @@ data/
 public/engine/
 public/data/
 worker/.wrangler/
+worker/site/
 worker/.dev.vars
