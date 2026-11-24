@@ -6,6 +6,9 @@
 // current commit, never a cached copy), and a data file is downloaded again only when its sha256 there changed;
 // otherwise it comes from this browser's Cache Storage. Without latest.json (older build) the file is fetched as before.
 const CACHE_NAME = 'w365-data-v1';
+// No Referer on these requests: Hugging Face's CDN answers 404 (without CORS headers) to any request whose Referer is
+// a *.workers.dev address (checked 2026-11-24; other hosts and requests without a Referer are fine).
+const FETCH = { cache:'no-cache', referrerPolicy:'no-referrer' };
 
 export function dataBaseUrl(configured, relativeTo) {
   const base = String(configured || '').trim();
@@ -16,7 +19,7 @@ const latestByBase = new Map();
 export function latestInfo(base) {
   if (!latestByBase.has(base)) latestByBase.set(base, (async () => {
     try {
-      const response = await fetch(new URL('latest.json', base), { cache:'no-cache' });
+      const response = await fetch(new URL('latest.json', base), FETCH);
       const latest = response.ok ? await response.json() : null;
       return latest?.files ? latest : null;
     } catch { return null; }
@@ -27,7 +30,7 @@ export function latestInfo(base) {
 // A Response for one data file (body as published: daily.json.gz is still gzip).
 export async function dataFile(base, name) {
   const url = new URL(name, base).href;
-  const fresh = async () => { const response = await fetch(url, { cache:'no-cache' }); if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`); return response; };
+  const fresh = async () => { const response = await fetch(url, FETCH); if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`); return response; };
   const version = (await latestInfo(base))?.files?.[name]?.sha256;
   if (!version || typeof caches === 'undefined') return fresh();
   let cache = null;
