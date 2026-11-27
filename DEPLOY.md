@@ -33,6 +33,7 @@ k3s 那支的排程、手動執行、部署方式見 [`deploy/k3s/README.md`](de
 npm run web:deploy        # 測試 Worker watch365-web（網站 + API，測試用 KV）
 npm run worker:deploy     # 正式 Worker watch365-api（目前只有 API）
 npm run cutover:deploy    # 切換步驟 2：把網站 + API 部署成 watch365-api。要 Ray 同意，見 docs/cloudflare-cutover.md
+npm run cutover:domain    # 切換步驟 3：同一份程式 + 網域 watch365.just1stock.com（切換後的部署也用這個）。要 Ray 同意
 ```
 
 GitHub Pages 由 `site.yml` 在 push 到 `main` 或被觸發時部署。

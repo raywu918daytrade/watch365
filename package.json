@@ -20,7 +20,8 @@
     "web:dev": "wrangler dev --config worker/wrangler.web.toml",
     "web:deploy": "wrangler deploy --config worker/wrangler.web.toml",
     "publish:data": "node jobs/publish-data.mjs",
-    "cutover:deploy": "wrangler deploy --config worker/wrangler.web.toml --env production"
+    "cutover:deploy": "wrangler deploy --config worker/wrangler.web.toml --env production",
+    "cutover:domain": "wrangler deploy --config worker/wrangler.web.toml --env domain"
   },
   "engines": {
     "node": ">=20"

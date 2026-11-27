@@ -1,9 +1,18 @@
 # watch365 搬到 Cloudflare：切換步驟與退回方式
 
-2026-11-24 準備完成，**還沒切換**。正式站（`watch365.just1stock.com`）、正式 Worker（`watch365-api`）、KV、LINE webhook、GitHub Pages 都沒動。
+2026-11-24 準備完成。**2026-11-27 晚上的進度**：
 
-- **切換日**：2026-11-26（週四）收盤後，14:30 之後，PM 通知才開始。沒有 PM 通知，誰都不先動。
-- **分支**：`claude/cloudflare-site-8c57a9` 已在 11/24 21:03 推到 origin；`main` 沒動（`96fb8cb`）。分支比 `main` 多的 commit 可以直接快轉合併。
+| 步驟 | 狀態 |
+|---|---|
+| 開始前的條件 | 通過（11/25–11/27 的排程與資料檔都正常，見下面） |
+| 0 合併到 `main` | **還沒做**：要推送 `main`，等 Ray 同意 |
+| 1 設 `W365_DATA_URL` | **已做、已確認**（11/27 21:36）；`main` 合併前不會生效 |
+| 2 正式 Worker 加上網站 | **還沒做**：一個指令，等 Ray 執行或同意（這個 session 的權限擋下了正式部署） |
+| 3 網域換到 Worker | **已準備好**（一個指令），等 Ray 同意 |
+
+正式站（`watch365.just1stock.com`）、正式 Worker（`watch365-api`）、正式 KV、LINE webhook、GitHub Pages、三個舊排程都還沒動。
+
+- **分支**：`claude/cloudflare-site-8c57a9` 在 11/24 21:03 推到 origin（`473d8fb`）；之後的 commit 只在本機。`main` 沒動（`96fb8cb`），分支可以直接快轉合併。
 
 文件裡的三個角色：
 - **Ray**：同意每一步；需要登入網頁點的動作只有他能做。
@@ -30,27 +39,34 @@
 
 | 步驟 | 誰執行 | Ray 要做的 | 確認的人 | 退回由誰做 |
 |---|---|---|---|---|
-| 開始前的條件 | PM | 在正式站建立一個監控 | PM | 不需要 |
+| 開始前的條件 | PM | 沒有（改用測試 KV 的監控確認，見步驟 1） | PM、watch365 session | 不需要 |
 | 0 合併到 `main` | PM | 說「可以合併」 | watch365 session | PM |
-| 1 設 `W365_DATA_URL` | Ray（GitHub 網頁） | 新增一個 repo 變數 | watch365 session | Ray |
-| 2 正式 Worker 加上網站 | watch365 session | 說「可以部署」；之後用 LINE 測一次 | watch365 session、Ray | watch365 session |
-| 3 網域換到 Worker | Ray（Cloudflare 網頁） | 刪一筆 DNS、加一個 Custom Domain | watch365 session、Ray | Ray |
+| 1 設 `W365_DATA_URL` | watch365 session（11/27 已做） | 沒有 | watch365 session | watch365 session |
+| 2 正式 Worker 加上網站 | Ray 在終端機跑一個指令，或同意後由 watch365 session 跑 | 跑指令或說「可以部署」；之後用 LINE 測一次 | watch365 session、Ray | watch365 session |
+| 3 網域換到 Worker | Ray 在終端機跑一個指令並回答 `y` | 跑指令 | watch365 session、Ray | Ray（Cloudflare 網頁兩個動作） |
 | 4 觀察三個交易日 | PM | 沒有 | PM | 照步驟 3、2、1 的退回 |
 | 5 收掉舊的 | PM、watch365 session | 逐項同意；關 GitHub Pages | PM | 見步驟 5 |
 
-步驟 0–3 可以在同一個晚上做完。每一步確認通過才做下一步；任何一步確認不過，先退回那一步再討論。
-步驟 2、3 不在交易日 08:30–13:45 做。
+順序一定是 0 → 1 → 2 → 3：步驟 3 之後網站沒有 `/data/`，13:01 檢查要靠步驟 0 的新程式加步驟 1 的變數才讀得到 HF。
+每一步確認通過才做下一步；任何一步確認不過，先退回那一步再討論。步驟 2、3 不在交易日 08:30–13:45 做。
 
-## 開始前的條件（11/26 14:30 之後，PM 確認）
+## 開始前的條件（11/27 晚上確認，通過）
 
-- **誰做**：PM。
-- **要全部成立**：
-  - k3s 的 `watch365-data` 三次排程都成功：11/25 07:45、11/25 17:10、11/26 07:45。
-  - HF `db/watch365/web/latest.json` 的 `lastDate` 是 `2026-11-25`，`postmarket.waited` 是 `complete`。
-  - 11/26 13:01 的 `daily-close.yml` 成功（這次跑的還是舊程式、舊資料來源）。
-  - 正式站與 `https://watch365-api.raywu918daytrade.workers.dev/api/health` 正常。
-- **Ray 要做的**：用平常的瀏覽器在 `watch365.just1stock.com` 建立一個每日監控，並按「開啟 LINE」把 LINE 通知綁好。目前正式資料裡是 0 個監控；沒有監控的話，13:01 那支程式在讀資料檔之前就結束，步驟 1 沒辦法確認。
-- **任何一項不成立**：當天不切換，先查原因。
+k3s 的 `web/watch365-data-*` 六次排程全部成功，每天都在晚上那次就拿到當天的日 K：
+
+| 執行（台北時間） | 結果 | 最後一根日 K | 檔數 | HF commit |
+|---|---|---|---|---|
+| 11/25 07:45 早上 | 清單變了，提交 | 11/24 | 553 | `3768dd2` |
+| 11/25 17:10 晚上 | 盤後下載已完成，沒等；提交 | 11/25 | 555 | `afab480` |
+| 11/26 07:45 早上 | 清單變了，提交 | 11/25 | 556 | `1b67235` |
+| 11/26 17:10 晚上 | 等股票清單 2 分鐘；提交 | 11/26 | 556 | `3028ad7` |
+| 11/27 07:45 早上 | 沒變，不提交 | 11/26 | 556 | — |
+| 11/27 17:10 晚上 | 沒等；提交 | 11/27 | 547 | `62ea0ab` |
+
+- 每次執行 20 秒到 2.5 分鐘；沒有一次用到「超過期限、用現有資料」的備案（`postmarket.waited` 都是 `complete`）。
+- 舊的三個排程（`triggers/watch365-daily-close`、`watch365-site`、`watch365-site-retry`）與它們觸發的 GitHub Actions 這三天全部成功。GitHub Pages 的資料（18:30 重建）和 HF 的檔數一致（11/27 都是 547 檔），HF 比 Pages 早約 1 小時 20 分更新。
+- 13:01 檢查這三天都是「0 個監控」，在讀資料檔之前就結束。正式資料裡沒有監控，所以改用測試 KV 的監控確認步驟 1（不必請 Ray 先建立監控）。
+- 沒有擋住切換的問題。
 
 ## 步驟 0：合併到 `main`
 
@@ -83,28 +99,22 @@
 
 ## 步驟 1：13:01 檢查改讀 HF 的資料檔
 
-- **誰做**：Ray，在 GitHub 網頁。
-- **Ray 要點的**：repo → Settings → Secrets and variables → Actions → Variables → New repository variable
-  - Name：`W365_DATA_URL`
-  - Value：`https://huggingface.co/datasets/raywu918daytrade/daytrade/resolve/main/db/watch365/web`
+**11/27 21:36 已做**（watch365 session 用 `gh variable set`）：repo 變數 `W365_DATA_URL` = `https://huggingface.co/datasets/raywu918daytrade/daytrade/resolve/main/db/watch365/web`。
 
-  Ray 也可以改成說「可以設變數」，由 watch365 session 用 `gh variable set W365_DATA_URL --body "<上面的網址>"` 設。
-- **確認**（watch365 session）：再跑一次乾跑（同步驟 0 的指令），看那次執行的 log：
-  - 「Run node jobs/daily-close.mjs」那一步展開後，`env` 裡的 `DATA_BASE_URL` 是 HF 的網址。
-  - 有一行 `daily history … `，最後日期等於 HF `latest.json` 的 `lastDate`。
-  - 最後一行是 `done: … (dry run)`，沒有送出 LINE。
-- **順序**：一定要在步驟 3 之前完成。網域換到 Worker 之後，網站就沒有 `/data/` 了。
-- **退回**（Ray）：在同一頁刪掉這個變數，或說一聲由 watch365 session 跑 `gh variable delete W365_DATA_URL`。刪掉後下一次執行就讀回網站的 `/data/`。
+- **現在的效果**：沒有。`main` 上的 `daily-close.yml` 還不讀這個變數，步驟 0 合併後才開始讀 HF。
+- **已確認**：
+  - 在分支上手動觸發乾跑（run `46008603061`，`force=1`、`dry_run=1`）：成功，log 裡 `DATA_BASE_URL` 是 HF 網址。正式資料 0 個監控，所以在讀資料前結束。
+  - 為了確認真的讀得到、算得對：在測試網址建立一個「站上季線」監控（只寫進測試 KV），用分支的 `jobs/daily-close.mjs` 讀 HF 資料、對測試 Worker 乾跑：`1 D1 monitors due`、`daily history 2025-04-01 … 2026-11-27 (547 stocks)`、符合 11 檔（和網頁上「11/27 收盤 11 檔」一致）、`done … (dry run)`。
+- **合併後再確認一次**（watch365 session）：`gh workflow run daily-close.yml -f force=1 -f dry_run=1`，log 的 `DATA_BASE_URL` 是 HF 網址、執行成功。
+- **順序**：一定要在步驟 3 之前生效（= 步驟 0 也要先做）。網域換到 Worker 之後，網站就沒有 `/data/` 了。
+- **退回**（watch365 session 或 Ray）：`gh variable delete W365_DATA_URL`，或在 repo → Settings → Secrets and variables → Actions → Variables 刪掉。刪掉後下一次執行就讀回網站的 `/data/`（步驟 3 之後就不能退這一步）。
 
 ## 步驟 2：正式 Worker 開始同時提供網站
 
-- **誰做**：watch365 session，在這個分支的檢出（內容和剛合併的 `main` 相同）。
-- **Ray 要做的**：說「可以部署正式 Worker」。部署完用 LINE 測一次（見下面的確認）。
-- **部署前**（watch365 session）：
-  - `npm test` 全過。
-  - `npx wrangler secret list --name watch365-api` 記下金鑰的名稱（只有名稱，不印內容）。
-  - `npx wrangler deploy --config worker/wrangler.web.toml --env production --dry-run` 顯示 Worker 名稱是 `watch365-api`、KV 是 `155bea93…`。
-- **部署**：
+- **誰做**：Ray 在終端機跑下面的指令；或 Ray 同意後由 watch365 session 跑（11/27 這個 session 的權限把正式部署擋下了，要 Ray 親自同意）。
+- **Ray 要做的**：跑指令或說「可以部署正式 Worker」。部署完用 LINE 測一次（見下面的確認）。
+- **部署前（11/27 已確認）**：`npm test` 173 項全過；乾跑顯示 Worker 是 `watch365-api`、KV 是 `155bea93…`、`DATA_BASE_URL` 是 HF；正式 Worker 的金鑰名稱 9 個（`ADMIN_TOKEN`、`FORMULA_TOKEN_SECRET`、`GEMINI_API_KEY`、`GROQ_API_KEY`、`INDICATOR_AGENT_MODEL`、`INDICATOR_AGENT_PROVIDER`、`LINE_CHANNEL_ACCESS_TOKEN`、`LINE_CHANNEL_SECRET`、`OPENROUTER_API_KEY`）。現在的版本是 `2f9baece-5c1a-4c9a-996a-8276535556c9`（11/09，只有 API）。
+- **部署**（在這個分支的檢出：`Dropbox/watch365/.claude/worktrees/cloudflare-site-8c57a9`）：
 
   ```bash
   npm run cutover:deploy
@@ -126,26 +136,48 @@
   npm run worker:deploy
   ```
 
-  備用：`npx wrangler rollback --name watch365-api`。
+  備用：`npx wrangler rollback 2f9baece-5c1a-4c9a-996a-8276535556c9 --name watch365-api`（回到 11/09 的版本）。
 
 ## 步驟 3：網域從 GitHub Pages 換到 Worker
 
-- **誰做**：Ray，在 Cloudflare dashboard（`just1stock.com` 的 DNS 已在 Cloudflare）。watch365 session 不改 DNS。
-- **Ray 要點的**：
-  1. DNS → Records → 找到 `watch365` 那筆 CNAME（指向 `raywu918daytrade.github.io`）。**先記下它的內容**（目標、Proxy 是開還是關），再刪除。
-  2. Workers & Pages → `watch365-api` → Settings → Domains & Routes → Add → Custom Domain → 填 `watch365.just1stock.com`。
-- **會發生什麼**：中間大約一兩分鐘網站打不開。GitHub repo 的 Pages 設定不要動（退回要用）。
-- **確認**（watch365 session）：
+- **誰做**：Ray，在終端機跑一個指令（在這個分支的檢出）：
+
+  ```bash
+  npm run cutover:domain
+  ```
+
+  這會部署和步驟 2 完全相同的程式（11/27 乾跑比對過，打包內容一樣），另外把 `watch365.just1stock.com` 掛到 `watch365-api`。
+  wrangler 會發現已有一筆 DNS 記錄（`watch365` CNAME → `raywu918daytrade.github.io`），問「Update them to point to this script instead?」，Ray 回答 `y`。回答 `n` 就什麼都不改。
+  設定在 `worker/wrangler.web.toml` 的 `[env.domain]`：和 `[env.production]` 只差一行網域。分開成兩個環境，步驟 2 的指令就不會不小心換網域。
+- **前提**：步驟 0、1、2 都做完且確認過（含 Ray 的 LINE 測試）。
+- **現在的 DNS**（11/27 查）：`watch365` CNAME → `raywu918daytrade.github.io`，沒有開 Cloudflare 代理（DNS only），TTL 自動（約 5 分鐘）。
+- **訪客會看到什麼**：
+  - 預期不會打不開。舊的 DNS 記錄會一次換成新的，中間沒有空檔；`*.just1stock.com` 已有 Cloudflare 的憑證，不用等新憑證。
+  - 換完後最多約 5 分鐘內，有些人仍會打開 GitHub Pages 的版本（他們的 DNS 還記著舊記錄）。兩邊都能用、資料一樣，只是新版的資料讀 HF。
+  - 網址沒變，所以瀏覽器裡存的草稿、還沒綁 LINE 的監控身分都還在。已綁 LINE 的監控、LINE 通知不受影響（存在同一個 KV）。
+  - 看得出的差別：首頁熱門策略的檔數不再卡在「計算今天符合幾檔…」；晚上 17:10 後就看得到當天資料（以前要等 18:30）。
+  - GitHub Pages 本身不動，退回時立刻能用。
+- **確認**（watch365 session，換完 5 分鐘後）：
   - `https://watch365.just1stock.com/api/health` 回 `"service":"watch365-web","site":true`。
   - `https://watch365.just1stock.com/data/universe.json` 回 404（表示現在是 Worker 在回應，不是 GitHub Pages）。
+  - `dig watch365.just1stock.com` 不再出現 `raywu918daytrade.github.io`。
   - 首頁、套用一個熱門策略、確認頁都正常；資料檔的請求是到 `huggingface.co`；主控台沒有錯誤。
 - **確認**（Ray）：用平常的瀏覽器和手機打開 `watch365.just1stock.com`，監控還在；按「傳測試訊息」，LINE 收到。
-- **確認**（PM，隔天）：11/27 13:01 的 `daily-close.yml` 成功，有監控的人收到 LINE。
-- **退回**（Ray）：
-  1. `watch365-api` → Domains & Routes → 刪掉 `watch365.just1stock.com` 這個 Custom Domain。
-  2. DNS 把剛才記下的 CNAME 原樣加回去（`watch365` → `raywu918daytrade.github.io`）。
+- **確認**（PM，隔天）：13:01 的 `daily-close.yml` 成功；有監控的話，log 有 `daily history …` 那一行。
+- **退回**：
+  - **網站壞了但網域正常**（程式問題）：一個指令，watch365 session 或 Ray 都能跑：
 
-  GitHub Pages 幾分鐘內恢復；`/data/universe.json` 回 200 就是退回完成。只退這一步的話，步驟 1 的變數可以留著（HF 的資料檔照常更新）。
+    ```bash
+    npx wrangler rollback --name watch365-api
+    ```
+
+    回到上一個版本（步驟 2 部署的那版，網站仍由 Worker 提供）。
+  - **換回 GitHub Pages**：Ray 在 Cloudflare 網頁做兩個動作，約 2 分鐘：
+    1. Workers & Pages → `watch365-api` → Settings → Domains & Routes → `watch365.just1stock.com` 的「…」→ Remove（Worker 的 DNS 記錄會一起刪掉）。
+    2. just1stock.com → DNS → Records → Add record：Type `CNAME`、Name `watch365`、Target `raywu918daytrade.github.io`、Proxy status 關（DNS only）、TTL Auto → Save。
+
+    第 1、2 個動作之間網站打不開（約 1 分鐘）。`https://watch365.just1stock.com/data/universe.json` 回 200 就是退回完成。只退這一步的話，步驟 1 的變數要刪掉（`gh variable delete W365_DATA_URL`），不然 13:01 會繼續讀 HF——這也能用，刪不刪都可以。
+  - **為什麼換回 GitHub Pages 不是一個指令**：Mac 上 wrangler 的登入只能讀 DNS、不能改。要變成一個指令，需要 Ray 在 Cloudflare 建一把只限 just1stock.com「DNS 編輯」加「Workers 編輯」的 API token，再由 watch365 session 寫一個退回腳本。要不要做由 Ray 決定；不做的話就照上面兩個動作。
 
 ## 步驟 4：觀察
 
@@ -168,7 +200,7 @@
 | 停用或刪除 `site.yml`；刪 `public/CNAME` | watch365 session（commit），PM 推送 | 推送後沒有 Pages 部署 |
 | 關掉 GitHub Pages（repo → Settings → Pages） | Ray | `raywu918daytrade.github.io/watch365` 不再回應 |
 | 刪測試 Worker `watch365-web` 與測試 KV `watch365-api-W365_TEST` | watch365 session | `wrangler` 清單裡沒有這兩個 |
-| 拿掉 `worker/wrangler.toml`（只有 API 的設定），`wrangler.web.toml` 的 production 變成唯一設定 | watch365 session（commit），PM 推送 | `npm run cutover:deploy -- --dry-run` 正常 |
+| 拿掉 `worker/wrangler.toml`（只有 API 的設定）與 `wrangler.web.toml` 的 `[env.production]`，`[env.domain]` 變成唯一的正式設定 | watch365 session（commit），PM 推送 | `npm run cutover:domain -- --dry-run` 正常 |
 | 選做：LINE webhook 與 GitHub 變數 `W365_API` 改成 `https://watch365.just1stock.com`（不改也能用） | Ray（LINE Developers、GitHub 網頁） | LINE 傳測試訊息收到；13:01 檢查成功 |
 | 選做：刪 GitHub secrets 的 `HF_TOKEN`（讀取不需要） | Ray | 13:01 檢查成功 |
 
@@ -177,16 +209,18 @@
 ## Ray 要決定的事
 
 1. ~~可不可以推送這個分支~~：已同意，分支在 11/24 推送。合併到 `main` 還要再同意一次（步驟 0）。
-2. ~~步驟 1–3 什麼時候做~~：11/26 收盤後。
-3. LINE webhook 要不要改到 `watch365.just1stock.com`（建議先不改，少一個變動）。
-4. 觀察幾天後做步驟 5（建議三個交易日）。
-5. 之後 Worker 的部署方式：切換後推送到 `main` 不會自動更新網站，要在 Mac 上跑 `npm run cutover:deploy`。要不要像 fade 一樣加 GitHub Actions（需要在 repo 放一把 Cloudflare API token）。
+2. 步驟 0（推送 `main`）、步驟 2（部署正式 Worker）可不可以做；步驟 3（換網域）什麼時候做。
+3. 換回 GitHub Pages 要不要變成一個指令（要建一把限定範圍的 Cloudflare API token）。
+4. LINE webhook 要不要改到 `watch365.just1stock.com`（建議先不改，少一個變動）。
+5. 觀察幾天後做步驟 5（建議三個交易日）。
+6. 之後 Worker 的部署方式：切換後推送到 `main` 不會自動更新網站，要在 Mac 上跑 `npm run cutover:domain`（切換後用這個，網域設定才會一直在）。要不要像 fade 一樣加 GitHub Actions（需要在 repo 放一把 Cloudflare API token）。
 
 ## 沒有驗證的部分
 
-- 綁定 LINE、建立監控、傳測試訊息、AI 建指標：測試 Worker 沒有 LINE 與 AI 金鑰，也刻意不碰正式 KV，所以沒測；要在步驟 2 用正式 Worker 測。
-- `daily-close.mjs` 改讀 HF 的資料檔：程式改好了，本機沒有 `ADMIN_TOKEN` 所以沒實跑；步驟 1 用乾跑驗證。
-- `npm run cutover:deploy` 只做過 `--dry-run`（確認綁的是正式 KV、打包內容和測試版相同），沒有真的部署。
+- 綁定 LINE、傳測試訊息、AI 建指標：測試 Worker 沒有 LINE 與 AI 金鑰，也刻意不碰正式 KV，所以沒測；要在步驟 2 用正式 Worker 測。建立監控在 11/27 已在測試網址測過（測試 KV）。
+- `daily-close.mjs` 讀 HF 的資料檔：11/27 已在本機對測試 Worker 完整乾跑過；在 GitHub Actions 上要等步驟 0 合併、有監控之後才會真的讀到。
+- `npm run cutover:deploy`、`npm run cutover:domain` 只做過 `--dry-run`，沒有真的部署；wrangler 問要不要覆蓋 DNS 記錄那一段，是照 wrangler 3.90 的程式碼確認的，沒有實際跑過。
+- 測試網址留下的東西：測試 KV 裡一個測試監控；測試 Worker 多了一把隨機的 `ADMIN_TOKEN`（只存在這個 session 的暫存資料夾）。步驟 5 刪測試 Worker 與測試 KV 時一起清掉。
 
 ## 注意事項
 

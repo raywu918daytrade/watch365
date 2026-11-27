@@ -72,8 +72,25 @@ id = "155bea938dcf42c48c2f6068490e6893"
 [env.production.define]
 "import.meta.url" = "'file:///src/worker.js'"
 
-# Step 3 (move watch365.just1stock.com from GitHub Pages to this Worker) is done in the Cloudflare dashboard, or by
-# uncommenting this once the old DNS record is gone:
-# [[env.production.routes]]
-# pattern = "watch365.just1stock.com"
-# custom_domain = true
+# Step 3: the same deployment plus the custom domain watch365.just1stock.com (npm run cutover:domain). Kept as its own
+# environment so step 2 (npm run cutover:deploy) can never move the domain by accident. wrangler sees the existing DNS
+# record (CNAME to raywu918daytrade.github.io) and asks "Update them to point to this script instead?"; answering yes
+# replaces that record with the Worker's in one change. Way back: docs/cloudflare-cutover.md, step 3.
+# Everything below must stay identical to [env.production] except the routes (vars, KV and define are not inherited).
+[env.domain]
+name = "watch365-api"
+workers_dev = true
+routes = [{ pattern = "watch365.just1stock.com", custom_domain = true }]
+
+[env.domain.vars]
+SITE_URL = "https://watch365.just1stock.com"
+PUBLIC_SITE_URL = "https://watch365.just1stock.com"
+ALLOWED_ORIGINS = "https://watch365.just1stock.com,https://raywu918daytrade.github.io"
+DATA_BASE_URL = "https://huggingface.co/datasets/raywu918daytrade/daytrade/resolve/main/db/watch365/web"
+
+[[env.domain.kv_namespaces]]
+binding = "W365"
+id = "155bea938dcf42c48c2f6068490e6893"
+
+[env.domain.define]
+"import.meta.url" = "'file:///src/worker.js'"
